@@ -1,0 +1,11 @@
+
+
+CLU:
+	PC out goes to bus C.
+	IMM out goes to bus C.
+
+LSU:
+	intdata_in comes from bus A.
+	auxdata_in comes from bus B.
+	memaddr_in comes from bus C.
+	intdata_out goes to bus C.

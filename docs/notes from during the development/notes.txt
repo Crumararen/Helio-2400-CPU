@@ -1,0 +1,160 @@
+
+The control unit handles instruction fetch, decode, and dispatching, as well as control movements (incrementing/modifying the program counter and the stack pointer).
+    The following instructions are executed in the control unit: JMP, JZ, JNZ, CALL, RET, JLT, JGT, RND, HALT, NOP
+
+The load-store unit handles movement of data between registers as well as between the CPU and the memory control unit.
+    The following instructions are executed in the load-store unit: MOV, MOVPC, PUSH, POP, LOAD, STORE, WCHR, RCHR
+
+The arithmetic logic unit handles arithmetic and logical operations, such as addition, subtraction, multiplication, and bitwise operations.
+    The following instructions are executed in the arithmetic logic unit: ADD, MUL, SUB, DIV, MOD, AND, OR, XOR, NOT, SHL, SHR
+
+I'm thinking I may remove JMPR and CALLR to add Interrupt RETurn (IRET, or maybe IRT). Then we can add an interrupt system. I think it would be useful...
+...but I still don't know how the fuck an interrupt works. Like, how the hell does a program do anything with an interrupt? Is the code that handles an interrupt
+device placed in the operating system in ROM? Is everything hard-coded? I don't get it. I don't understand how to make an interrupt help us. Maybe I should just
+keep using polling for all this? I dunno. It seems simpler, and more like something I can actually implement. Interrupts are so obviously useful but at the same
+time just so arcane to me. I don't get how you get it from hardware to software.
+
+Okay... So.
+
+The interrupt system requires us to reserve some region in memory for the interrup.. Mm.
+
+Okay. So. The interrupt table goes at the very base of memory in the ROM. The CPU, when it recieves an interrupt, pushes all its registers, including the PC, to a
+region of memory dedicated as "Program State Protect", then calls the interrupt manager, and asks, "Which device called me?", then jumps to the address in memory
+equal to the 4-bit ID it recieves, multiplied by 2. That address in the ROM must hold either a JMP instruction or an IRET function. This means that the first 32
+bytes of the ROM are dedicated to this interrupt table, but also that interrupts can do whatever the operating system wants it to, or it can do nothing.
+
+Alternatively, perhaps we should place interrupts at the first address in random access memory, so that this table is mutable. Then the ROM can start with the 
+address of the interrupt table at address 0x000002, and the first ever instruction in every ROM at 0x000000 is "Jump to START", while the second is the offset 
+from the base of memory? Hmmm.... No, that's terrible. 
+
+Okay. We'll add a 25-bit register called the IT, the Interrupt Table offset. If the highest bit is 1, interrupts are disabled. When the CPU resets, this is obviously
+reset to 0, in order to prevent our dumb asses from hard power-cycling the entire system just because we were stupid enough to MOV IC R3 and R3 had a 1 at bit 25.
+We do not need a full 32 bit address, and, quite frankly, I don't think we need a full 24 bit address, but honestly, there's no point in skimping out; we natively
+handle 32-bit addresses and anything less than that anyways, it's just less wires to thread. When an interrupt is triggered, the CPU checks if the highest bit in 
+IT is 1, and, if not, then it pauses instruction, pushes the PC to RAM somewhere, requests the ID number of the device that triggered the interrupt, multiplies it
+by 4, then adds the value of IT and the interrupt device ID (*4) and writes the result to the program counter. Data protection has to be handled by the interrupt
+code itself made by the end user, as well as calling conventions being user-defined. Lastly, we need to be able to MOV values into the IT register. 
+Hell, because of how few things this does, we could probably just put a second 24-bit register on the CPU that we move our PC into when we do this.
+Wait... Ooh. New plan. Let's drop the interrupt table entirely. 
+
+Give us three new registers; one for the IT, which points at the interrupt handler subroutine to call if an interrupt is triggered while interrupts are enabled.
+The next one, RPC, is used to store the Return Program Counter- in other words, when an interrupt is triggered, move the current PC into RPC, then, on an IRET 
+instruction, move RPC to PC. Lastly, we add a 20-bit register called "IC", or Interrupt Code, that records in the first nibble what device triggered the interrupt,
+and in the remaining 16-bit-word, whatever the hell the device said as part of it. Also, when an interrupt fires, we should set the high bit of IT to 1, and when
+IRET is recieved, set that high bit back to 0.
+
+Yes, that is the interrupt system we will use. To make rome for it, we will drop JMPR/CALLR and add IRET to our ISA. The resulting instruction set:
+
+Main codes:
+  0x0 SUBCODE                 (Prefix for subcode operations)
+  0x1 LOADI   Ra, imm24       (Load 24-bit immediate into Ra)
+  0x2 JMP     addr24          (Jump to addr24)
+  0x3 JZ      Ra, addr24      (Jump to addr24 if Ra == 0)
+  0x4 JNZ     Ra, addr24      (Jump to addr24 if Ra != 0)
+  0x5 CALL    addr24          (Push PC, then jump to addr24)
+  0x6 RET                     (Pop PC from stack)
+  0x7 SHL     Ra, shamt       (Shift Left;  shamt = imm6 or register)
+  0x8 SHR     Ra, shamt       (Shift Right; shamt = imm6 or register)
+  0x9 JLT     Ra, Rb, Rc      (Jump to address in Rc if Ra < Rb)
+  0xA JGT     Ra, Rb, Rc      (Jump to address in Rc if Ra > Rb)
+  0xB RND     Ra, imm8        (Random Number)
+  0xC PUSH    Ra              (Push Ra onto stack)
+  0xD POP     Ra              (Pop from stack into Ra)
+  0xE WCHR    Ra, Rb, Rc      (Write character Rc to address Ra using palette Rb)
+  0xF RCHR    Ra, Rb, Rc      (Read character at Ra into palette Rb and char Rc)
+Sub codes:
+  0x0 NOP                     (No Operation)
+  0x1 HALT                    (Halt the CPU)
+  0x2 LOAD    Ra, Rb          (Load memory at address Rb into Ra)
+  0x3 STORE   Ra, Rb          (Store Rb into memory at address Ra)
+  0x4 ADD     Ra, Rb          (Add       Rb to   Ra)
+  0x5 MUL     Ra, Rb          (Multiply  Ra by   Rb)
+  0x6 SUB     Ra, Rb          (Subtract  Rb from Ra)
+  0x7 DIV     Ra, Rb          (Divide    Ra by   Rb)
+  0x8 MOD     Ra, Rb          (Modulo/Remainder)
+  0x9 AND     Ra, Rb          (Bitwise AND)
+  0xA OR      Ra, Rb          (Bitwise OR)
+  0xB XOR     Ra, Rb          (Bitwise XOR)
+  0xC NOT     Ra              (Bitwise Invert)
+  0xD MOV     Ra, Rb          (Copy value from one register to another)
+  0xE MOVPC   Ra              (Move PC into register)
+  0xF IRET                    (Return from interrupt)
+
+In addition.... I think that LOAD and STORE should be promoted to main codes, so we can add a flag on the end of them that specifies whether to interact with a single
+byte or a full 16-bit word. But what main codes can they safely displace?
+
+Instruction diagrams...
+  LOADI:
+    0001 RRRR IIII IIII | opcode, register, high 8 of immediate
+    IIII IIII IIII IIII | low 16 of 24-bit immediate
+  JMP:
+    0010 0000 IIII IIII | opcode, unused, high 8 of immediate
+    IIII IIII IIII IIII | low 16 of 24-bit immediate
+  JZ:
+    0011 RRRR IIII IIII | opcode, register, high 8 of immediate
+    IIII IIII IIII IIII | low 16 of 24-bit immediate
+  JNZ:
+    0100 RRRR IIII IIII | opcode, register, high 8 of immediate
+    IIII IIII IIII IIII | low 16 of 24-bit immediate
+  CALL:
+    0101 0000 IIII IIII | opcode, unused, high 8 of immediate
+    IIII IIII IIII IIII | low 16 of 24-bit immediate
+  RET:
+    1101 0000 0000 0000 | opcode
+  SHL:
+    0110 RRRR T0II IIII | opcode, register, shift type (imm if 0, Rb if 1), imm6/regB
+  SHR:
+    0111 RRRR T0II IIII | opcode, register, shift type (imm if 0, Rb if 1), imm6/regB
+  JLT:
+    1000 RRRA RRRB RRRC | opcode, register A, register B, register C
+  JGT:
+    1001 RRRA RRRB RRRC | opcode, register A, register B, register C
+  RND:
+    1010 RRRR 0000 0III | opcode, register, imm3
+  LOAD:
+    1011 RRRA RRRB 000F | opcode, register A, register B, flag (byte if low, word if long)
+  STORE:
+    1100 RRRA RRRB 000F | opcode, register A, register B, flag (byte if low, word if long)
+  WCHR:
+    1110 RRRA RRRB RRRC | opcode, register A, register B, register C
+  RCHR:
+    1111 RRRA RRRB RRRC | opcode, register A, register B, register C
+  NOP:
+    0000 0000 0000 0000 | opcode, subopcode
+  HALT:
+    0000 0001 0000 0000 | opcode, subopcode
+  PUSH:
+    0000 0010 RRRR 0000 | opcode, register
+  POP:
+    0000 0011 RRRR 0000 | opcode, register
+  ADD:
+    0000 0100 RRRA RRRB | opcode, subopcode, register A, register B
+  MUL:
+    0000 0101 RRRA RRRB | opcode, subopcode, register A, register B
+  SUB:
+    0000 0110 RRRA RRRB | opcode, subopcode, register A, register B
+  DIV:
+    0000 0111 RRRA RRRB | opcode, subopcode, register A, register B
+  MOD:
+    0000 1000 RRRA RRRB | opcode, subopcode, register A, register B
+  AND:
+    0000 1001 RRRA RRRB | opcode, subopcode, register A, register B
+  OR:
+    0000 1010 RRRA RRRB | opcode, subopcode, register A, register B
+  XOR:
+    0000 1011 RRRA RRRB | opcode, subopcode, register A, register B
+  NOT:
+    0000 1100 RRRA 0000 | opcode, subopcode, register A
+  MOV:
+    0000 1101 RRRA RRRB | opcode, subopcode, register A, register B
+  MOVPC:
+    0000 1110 RRRA 0000 | opcode, subopcode, register A
+  IRET:
+    0000 1111 0000 0000 | opcode, subopcode
+
+We'll demote PUSH and POP to subcodes. The new diagram table is above.
+
+Oh, and for MUL and DIV:
+
+MUL will use Radix-4 encoding and sequential adds, it locks the CPU down for 16 clock cycles to loop through the ADDer 16 times.
+DIV will stay bitwise and use a shift-and-subtract algorithm probably.
