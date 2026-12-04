@@ -1,5 +1,5 @@
 # Helio 2400
-![For english, click here](README.md)
+### ![For english, click here](README.md)
 ## Architettura e set di istruzioni
 
 L’Helio 2400 è un processore general purpose a singolo core con un set minimale di istruzioni complesse. Dispone di sedici registri general purpose da 32-bit, un moltiplicatore e un divisore dedicati, un 24-bit bus d'indirizzi e un 16-bit bus di dati. Ogni codice operativo (opcode) occupa un nibble, cioè quattro bit. L’opcode 0 funge da prefisso per sedici sottocodici, portando il totale a 31 istruzioni. La maggior parte delle istruzioni occupa una sola parola da 16 bit. Solo i primi cinque opcode dopo il prefisso richiedono due parole, il che rende la decodifica semplice e veloce. Per semplificarla ulteriormente, la CPU conserva ogni istruzione in un registro da 32 bit dell’unità di controllo (CLU) e la decodifica in quel formato. La selezione della memoria, la memorizzazione dei dati e l’accesso alle periferiche sono affidati a un controller di memoria esterno.
