@@ -112,7 +112,7 @@ All sixteen entries are one word. In this group B generally identifies the desti
 | `0Cbx` | NOT Rb | r[b] = bitwise complement of r[b]. |
 | `0Dbc` | MOV Rb, Rc | r[b] = r[c]. |
 | `0Ebx` | MOVPC Rb | r[b] = zero-extended PCseq. |
-| `0Fbx` | IRET mode | PC = RPC; clear RPC; update IT according to B (section 8). |
+| `0Fbx` | IRET mode | PC = RPC, clear RPC, and/or update IT according to B (section 8). |
 
 ### 4.3 Encoding examples
 
