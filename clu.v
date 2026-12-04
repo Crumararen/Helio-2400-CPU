@@ -11,10 +11,10 @@
 // 7 21     : RNG randnum
 // 8 22     : Immediate (memdata_in, zero extend)
 // 9        : PC
-module mux							(
+module mux								(
 	input [31:0] REG, BUS, ALU, LSU, MUL, DIV, MOD, RNG, CLU, PC,
 	input [ 3:0] sel,
-	output reg [31:0] out					);
+	output reg [31:0] out						);
 
 	always @(*) begin
 		case (sel)
@@ -124,6 +124,11 @@ module clu                           (
 	input wire         reset,        // Reset
 	input wire         interrupt,    // IRQ pin on the CPU must feed into this
 	input wire         lsu_done,     // Waiting on the LSU
+	input wire         lsu_regwrite, // Valid during each individual LSU writeback cycle
+	input wire  [ 3:0] lsu_waddr,    // Destination paired with that cycle
+	input wire         stack_ok,     // Latched at request acceptance, valid through DONE
+	output wire [ 3:0] second_dest,  // RCHR register ID; the contents of Rc are unrelated
+	output wire [ 6:0] rnd_length,   // Number of random bits requested by RND
 	input wire         mul_done,     // Waiting on the Multiplier
 	input wire         div_done,     // Waiting on the Divider
 	input wire         alu_zero,     // Use ALU to see if zero for JZ/JNZ
@@ -165,8 +170,13 @@ module clu                           (
 	wire        memflag = instruction[16];    // This isn't related to opcode extraction, but is used by load/store as a flag
 
 	// For the top module
-	assign pc_out  = pc;
-	assign imm_out = imm24;
+	assign  pc_out      = pc;
+	assign  imm_out     = imm24;
+	assign  rnd_length  = instruction[23] ? 7'd32 : instruction[22:16];
+	assign  second_dest = operc;
+	wire    take_irq    = interrupt && !it[24];
+	wire    waiting_mul = opcode == 0 && opera == 5;
+	wire    waiting_div = opcode == 0 && (opera == 7 || opera == 8);
 
 	// State machine
 	localparam S_FETCH1  = 3'd0;
@@ -201,8 +211,7 @@ module clu                           (
 		next_state = state;
 		case (state)
 			S_FETCH1: begin 
-				if (!halt && lsu_done && !interrupt && it[24] == 0) next_state = S_DECODE;
-				else if (!halt && lsu_done && it[24] == 1) next_state = S_DECODE;
+				if (!halt && lsu_done && !take_irq) next_state = S_DECODE;
 			end
 			S_DECODE: begin
 				if (instruction[31:28] >= 4'h1 && instruction[31:28] <= 4'h5)
@@ -218,7 +227,7 @@ module clu                           (
 					next_state = S_FETCH1;
 			end
 			S_WAIT: begin
-				if (lsu_done || mul_done || div_done || opcode == 4'hB)
+				if ((lsu_op != 0 && lsu_done) || (waiting_mul && mul_done) || (waiting_div && div_done) || opcode == 4'hB)
 					next_state = S_FETCH1;
 			end
 		endcase
@@ -232,7 +241,9 @@ module clu                           (
 			pc             <= 24'h000000;
 			halt           <= 1'b0;
 		end else begin
-			if (interrupt && it[24] == 0 && state == S_FETCH1) begin
+			// Finish the current fetch before redirecting. Discard its word and
+			// save its address, so IRET will fetch that instruction again.
+			if (take_irq && !halt && lsu_done && state == S_FETCH1) begin
 				rpc    <= pc;
 				it[24] <= 1'b1;
 				pc     <= it[23:0];
@@ -240,7 +251,7 @@ module clu                           (
 
 			case (state)
 				S_FETCH1: begin
-					if (lsu_done && !interrupt && !halt) begin
+					if (lsu_done && !take_irq && !halt) begin
 						instruction[31:16] <= memdata_in;
 						pc                 <= pc + 2;
 					end
@@ -248,8 +259,8 @@ module clu                           (
 
 				S_FETCH2: begin
 					if (lsu_done) begin
-						instruction[15:0] <= memdata_in;
-						pc                <= pc + 2;
+						instruction[15:0]  <= memdata_in;
+						pc                 <= pc + 2;
 					end
 				end
 
@@ -275,7 +286,10 @@ module clu                           (
 
 				S_WAIT: begin
 
-					if (opcode == 4'h6 && lsu_done) begin
+					// Both stack words must fit before a CALL or RET can change PC.
+					if (opcode == 4'h5 && lsu_done && stack_ok)
+						pc <= imm24;
+					if (opcode == 4'h6 && lsu_done && stack_ok) begin
 						pc <= bus_c[23:0];
 					end
 
@@ -305,14 +319,14 @@ module clu                           (
 		jump_en     = 0;
 		jump_addr   = 24'h0;
 
-		if (state == S_FETCH1 || state == S_FETCH2) begin
+		if ((state == S_FETCH1 && !halt) || state == S_FETCH2) begin
 			memaddr_out = pc;
 			lsu_op      = 4'd11;
 			lsu_start   = 1;
 		end
 
 		if ((opcode == 4'hC || opcode == 4'hD || opcode == 4'hE || opcode == 4'hF) && (state == S_EXECUTE))
-			memaddr_out = bus_a[23:0];
+			memaddr_out = bus_c[23:0];
 
 		if (state == S_EXECUTE || state == S_WAIT) begin
 			case (opcode)
@@ -327,7 +341,7 @@ module clu                           (
 						4'h3: begin // POP
 							reg_waddr = operb;
 							busmuxsel = 4'd3;
-							regwrite  = 1;
+
 							lsu_op    = 4'd6;
 						end
 	
@@ -476,9 +490,7 @@ module clu                           (
 	
 				4'h5: begin // CALL
 					busmuxsel = 4'd9;
-					lsu_op    = 4'd7;
-					jump_en   = 1;
-					jump_addr = imm24;
+					lsu_op    = 4'd7; // Bus C holds the sequential PC until the LSU captures it.
 				end
 	
 				4'h6: begin // RET
@@ -531,13 +543,13 @@ module clu                           (
 					reg_operc = operb;
 					reg_waddr = opera;
 					busmuxsel = 4'd0;
-					regwrite  = 1;
+
 					lsu_op    = memflag ? 4'd3 : 4'd1;
 				end
 	
 				4'hD: begin // STORE
 					reg_operc = opera;
-					reg_operb = operb;
+					reg_opera = operb;
 					busmuxsel = 4'd0;
 					lsu_op    = memflag ? 4'd4 : 4'd2;
 				end
@@ -554,7 +566,7 @@ module clu                           (
 					reg_operc = opera;
 					reg_waddr = operb;
 					busmuxsel = 4'd0;
-					regwrite  = 1;
+
 					lsu_op    = 4'd10;
 				end
 	
@@ -567,12 +579,12 @@ module clu                           (
 			lsu_start = 0;
 			multiply  = 0;
 			divide    = 0;
-			if (mul_done) begin 
+			if (waiting_mul && mul_done) begin 
 				busmuxsel = 4'd4;
 				reg_write = 1;
 				reg_waddr = operb;
 			end
-			if (div_done) begin
+			if (waiting_div && div_done) begin
 				busmuxsel = (opera == 4'h8) ? 6 : 5;
 				reg_write = 1;
 				reg_waddr = operb;
@@ -581,7 +593,12 @@ module clu                           (
 
 		if (state == S_EXECUTE && lsu_op != 0)
 			lsu_start = 1;
-		if (state == S_WAIT && (lsu_op != 4'd0 && lsu_done)
+		if (state == S_WAIT && lsu_op != 0 && lsu_regwrite) begin
+			busmuxsel = 4'd3;
+			reg_waddr = lsu_waddr;
+			reg_write = 1;
+		end
+		if (state == S_WAIT && opcode == 4'h6 && lsu_done)
 			busmuxsel = 4'd3;
 		if (state == S_WAIT && opcode == 4'hB) begin
 			busmuxsel = 4'd7;
