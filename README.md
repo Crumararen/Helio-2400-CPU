@@ -1,4 +1,5 @@
 # Helio 2400
+![Per italiano, selezione qua](README-IT.md)
 ## Architecture and instruction set reference
 
 The Helio 2400 is a single-core minimal complex instruction set  general-purpose computer processor with sixteen general-purpose 32 bit registers, a dedicated multiplier and divider, a 24-bit address bus and a 16-bit data bus. Opcodes are one nibble long, with opcode 0 acting as a prefix for a set of 16 subcodes, allowing the processor to have a total of 31 instructions. The majority of instructions are implemented as a single 16-bit word, with the first 5 opcodes (excluding the subcode prefix) being the only two-word instructions, allowing for simple and rapid instruction decoding. Internally, all instructions are treated as if they are 32 bits long, for decoding simplicity, being stored in a register in the CLU. The processor delegates memory selection, storage, and peripheral access to an external memory controller.
