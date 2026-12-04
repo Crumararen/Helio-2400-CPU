@@ -270,10 +270,12 @@ module clu                           (
 					else if (jump_en) begin
 						pc <= jump_addr;
 					end else if (opcode == 4'h0 && opera == 4'hF) begin // I know, it's weird, but IRET is here.
-						pc     <= rpc;
-						rpc    <= 24'h000000;
 						case (operb)
-							4'h0:    it[24]   <=  1'b0;
+							4'h0: begin
+								pc     <= rpc;
+								rpc    <= 24'h000000;
+								it[24]   <=  1'b0;
+							end
 							4'h1:    it[24]   <=  1'b1;
 							4'h2:    it[24]   <=  1'b0;
 							4'h3:    it[23:0] <=  pc + 24'd2;
