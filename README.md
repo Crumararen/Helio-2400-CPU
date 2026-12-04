@@ -350,9 +350,9 @@ The multiplier and divider have dedicated start/done signaling rather than addit
 | Supplied file | Modules / responsibility |
 |---|---|
 | `cpu.v` | `helio2400`: top-level integration and external ports |
-| `clu(20261204-020119).v` | `mux`, `comparator`, `register_file`, `rngen`, `clu`: datapath selection, registers, RNG, instruction decoding and control |
-| `lsu(20261204-020119).v` | `lsu`: external memory protocol, stack, packed-character transfers and writeback |
-| `alu(6).v` | `helio_alu`, `multiplier`, `divider`: integer execution |
+| `clu.v` | `mux`, `comparator`, `register_file`, `rngen`, `clu`: datapath selection, registers, RNG, instruction decoding and control |
+| `lsu.v` | `lsu`: external memory protocol, stack, packed-character transfers and writeback |
+| `alu.v` | `helio_alu`, `multiplier`, `divider`: integer execution |
 
 ## 
 Ultimately, the Helio 2400 was a learning project. I did what I did, I didn't understand all of it, I still don't know how real CPU designers would feel about the way I approached things, nor do I understand how they would have done things differently, or how any real-world pre-extant processors really, fundamentally, work, or how they approached and solved the problems I encountered here. I really did very little research on any of that. I wanted to learn for myself. I wanted to teach myself. I wanted to encounter the problems and figure out how to solve them myself. I hope to take what I learned from this and use it to develop a more mature architecture someday, but for now, I've gotta take a step away from this. My brain hurts, and I still have a GPU to design, after all.
