@@ -1,0 +1,60 @@
+Helio 2400 self-test
+ADD P
+SUB-wrap P
+ADD-24b P
+MUL P
+MUL-lo32 P
+DIV P
+MOD P
+DIV0 P
+MOD0 P
+AND P
+OR P
+XOR P
+NOT P
+SHL P
+SHR P
+SHL32 P
+SHR64 P
+SHL31/SHR31 P
+JLT-nottaken-eq P
+JLT-taken P
+JGT-taken P
+JGT-nottaken P
+JZ-taken P
+JNZ-nottaken P
+JNZ-taken P
+loop-3+2+1 P
+MOVPC P
+CALL-recursive-sum10 P
+PUSH/POP-LIFO1 P
+PUSH/POP-LIFO2 P
+PUSH/POP-LIFO3 P
+stack-hi-half P
+stack-lo-half P
+stack-pop P
+STORE-LOAD-word P
+LOAD-byte-even P
+LOAD-byte-odd P
+STORE-byte-even P
+STORE-byte-odd P
+WCHR P
+RCHR-hi P
+RCHR-lo P
+RCHR-addr-dest P
+RCHR-lo2 P
+RND8<256 P
+RND0 P
+RND-advances P
+RND16<=FFFF P
+
+HELIO 2400 OK
+HELIO 2400 OK
+HELIO 2400 OK
+HELIO 2400 OK
+HELIO 2400 OK
+HELIO 2400 OK
+HELIO 2400 OK
+HELIO 2400 OK
+HELIO 2400 OK
+HELIO 2400 OK
